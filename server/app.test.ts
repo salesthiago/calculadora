@@ -30,6 +30,8 @@ const entrar = (login: string, senha = 'Senha1234') =>
 const token = async (login: string) => (await entrar(login)).corpo.token as string;
 
 const ENTRADA = {
+  bem: 'VEICULO',
+  bancos: [],
   valor: 50_000_000,
   entrada: 0,
   prazo: 48,
@@ -37,8 +39,8 @@ const ENTRADA = {
   desconto: 1.2,
   revenda: 0,
   modalidades: ['CDC_PRICE', 'CDC_SAC'],
-  cdc: { taxa: 1.8, tac: 200_000, outros: 0, financiar: true, iofZero: false },
-  leasing: { taxa: null, vrg: 0, tarifa: 0, iss: null },
+  cdc: { taxa: 1.8, fonte: '', tac: 200_000, outros: 0, financiar: true, iofZero: false },
+  leasing: { taxa: null, fonte: '', vrg: 0, tarifa: 0, iss: null },
   locacao: { aluguel: null, reajuste: 0 },
 };
 
@@ -67,6 +69,7 @@ test('sem token, nada abre', async () => {
   for (const [m, r] of [
     ['GET', 'auth/me'],
     ['GET', 'aliquotas'],
+    ['GET', 'taxas'],
     ['GET', 'simulacoes'],
     ['GET', 'simulacao?id=1'],
     ['DELETE', 'simulacao?id=1'],
@@ -151,11 +154,67 @@ test('entrada inválida volta 400, nunca 500', async () => {
     { ...ENTRADA, data: '2020-01-01' },
     { ...ENTRADA, modalidades: ['OUTRA'] },
     { ...ENTRADA, cdc: null },
+    { ...ENTRADA, bancos: [{ id: '1', banco: 'X', cdc: { taxa: 'a' } }] },
+    { ...ENTRADA, bancos: [null] },
   ]) {
     const r = await chamar('POST', 'simulacoes', ana, { descricao: 'x', entrada });
     assert.equal(r.status, 400, JSON.stringify(entrada));
   }
   assert.equal((await chamar('GET', "simulacao?id=1'", ana)).status, 400);
+});
+
+test('taxas do Banco Central: guarda cópia e usa a antiga quando a API cai', async (t) => {
+  const ana = await token('ana');
+  let chamadas = 0;
+  let fora = false;
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    chamadas++;
+    if (fora) return new Response('erro', { status: 500 });
+    if (url.includes('sgs')) return Response.json([{ data: '01/10/2026', valor: '1.41' }]);
+    const linha = (cnpj8: string, dia: string, TaxaJurosAoMes: number) => ({
+      InicioPeriodo: dia,
+      FimPeriodo: dia,
+      InstituicaoFinanceira: `BANCO ${cnpj8}`,
+      TaxaJurosAoMes,
+      cnpj8,
+    });
+    return Response.json({
+      value: [
+        linha('99999999', '2026-11-27', 1.1),
+        linha('60701190', '2026-11-26', 5),
+        linha('60701190', '2026-11-27', 1.83),
+        linha('60701190', '2026-11-25', 6),
+        linha('88888888', '2026-11-27', 999),
+      ],
+    });
+  });
+
+  const { corpo } = await chamar('GET', 'taxas', ana);
+  assert.deepEqual(corpo.cdc.VEICULO, { taxa: 1.41, mes: '2026-10-01' });
+  assert.deepEqual(
+    corpo.bancos.map((b: any) => b.nome),
+    ['Itaú', 'BANCO 99999999'],
+  );
+  assert.equal(corpo.bancos[0].longo.taxa, 1.83);
+  assert.equal(corpo.incompleto, false);
+  assert.equal(chamadas, 6);
+
+  await chamar('GET', 'taxas', ana);
+  assert.equal(chamadas, 6, 'a cópia recente não chama a API');
+
+  fora = true;
+  await sql(`UPDATE calculadora.taxa_bc
+                SET atualizado_em = NOW() - interval '1 day', tentado_em = NOW() - interval '1 day'`);
+  const antigo = (await chamar('GET', 'taxas', ana)).corpo;
+  assert.equal(antigo.incompleto, true);
+  assert.equal(antigo.cdc.VEICULO.taxa, 1.41);
+  await chamar('GET', 'taxas', ana);
+  assert.equal(chamadas, 12, 'depois de falhar, espera antes de tentar de novo');
+
+  await sql('DELETE FROM calculadora.taxa_bc');
+  const vazio = (await chamar('GET', 'taxas', ana)).corpo;
+  assert.deepEqual(vazio.bancos, []);
+  assert.equal(vazio.incompleto, true);
 });
 
 test('tirar o acesso, trocar a senha ou inativar derruba a sessão', async () => {

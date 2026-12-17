@@ -38,8 +38,22 @@ As tabelas do schema `calculadora` são criadas sozinhas na primeira chamada. Ne
 - Valores em centavos inteiros. A última parcela absorve o arredondamento.
 - **IOF:** sobre a amortização de cada parcela, por dia corrido até 365 dias, mais o adicional. Quando é financiado, entra no principal e também paga IOF.
 - **CET:** taxa que iguala o valor recebido às parcelas. **Valor presente:** pagamentos descontados pela taxa informada.
+- **Bancos:** até 6 por simulação. Com bancos, o CDC é calculado para cada um.
 - **Alíquotas com vigência:** IOF e ISS pela data do contrato; CBS e IBS pelo mês de cada aluguel.
 - Cada simulação salva guarda as alíquotas e o resultado. Alterar uma alíquota não muda o que já foi salvo.
+
+## Taxas do Banco Central
+
+O backend (`server/banco-central.ts`) consulta as APIs abertas e guarda uma cópia por 12 horas em `calculadora.taxa_bc`. Se a API cair, vale a última cópia e a tela avisa.
+
+| Uso                               | Fonte                                                                                                                    |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| CDC e leasing sem banco escolhido | SGS, médias para empresas: 25447 e 25448 (financiamento de veículos e de outros bens), 25450 e 25451 (leasing)           |
+| CDC por banco                     | Olinda `taxaJuros`, `ConsultaUnificada`: capital de giro prefixado para empresas, 210101 (até 365 dias) e 211101 (acima) |
+
+- O Banco Central **não publica** CDC de bens nem leasing **por banco** para empresas. Capital de giro é a referência mais próxima, e a tela diz isso.
+- A taxa por banco já inclui encargos fiscais e operacionais. Com ela, o motor não soma IOF nem TAC.
+- Taxa digitada sempre prevalece e é tratada como juros puros: IOF e TAC entram na conta.
 
 Ainda não entram: CBS e IBS do leasing, créditos de CBS e IBS, efeito no IRPJ e na CSLL, carência e parcelas intermediárias. O ISS do leasing começa em 2%, só para simular: confirme a alíquota do município.
 

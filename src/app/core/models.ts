@@ -1,4 +1,4 @@
-import type { Comparacao, Entrada, Modalidade, Vigencia } from '../../../motor/tipos';
+import type { Comparacao, Entrada, Vigencia } from '../../../motor/tipos';
 
 /** As mesmas de server/app.ts. */
 export type Permissao = 'SIMULAR' | 'ALIQUOTAS' | 'ACESSOS';
@@ -30,7 +30,8 @@ export interface ResumoSimulacao {
   descricao: string;
   valor: number;
   prazo: number;
-  melhor: Modalidade | null;
+  /** Nome do resultado; nas simulações antigas, o código da modalidade. */
+  melhor: string | null;
   autor: string;
   criadoEm: string;
   podeExcluir: boolean;

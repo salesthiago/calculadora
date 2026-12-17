@@ -17,6 +17,8 @@ const VIGENCIAS: Vigencia[] = [
 /** O exemplo do estudo de viabilidade: R$ 500.000 em 48 meses. */
 function exemplo(): Entrada {
   return {
+    bem: 'VEICULO',
+    bancos: [],
     valor: 500_000_00,
     entrada: 0,
     prazo: 48,
@@ -24,8 +26,8 @@ function exemplo(): Entrada {
     desconto: 1.2,
     revenda: 0,
     modalidades: ['CDC_PRICE', 'CDC_SAC', 'LEASING', 'LOCACAO'],
-    cdc: { taxa: 1.8, tac: 2_000_00, outros: 0, financiar: true, iofZero: false },
-    leasing: { taxa: 1.8, vrg: 1, tarifa: 0, iss: null },
+    cdc: { taxa: 1.8, fonte: '', tac: 2_000_00, outros: 0, financiar: true, iofZero: false },
+    leasing: { taxa: 1.8, fonte: '', vrg: 1, tarifa: 0, iss: null },
     locacao: { aluguel: 15_500_00, reajuste: 0 },
   };
 }
@@ -188,4 +190,68 @@ test('contrato anterior às alíquotas cadastradas é recusado', () => {
   assert.throws(() => aliquotaEm(VIGENCIAS, 'CBS', '2025-12-31'), ErroDeCalculo);
   assert.throws(() => comparar({ ...exemplo(), valor: 0 }, VIGENCIAS), ErroDeCalculo);
   assert.throws(() => comparar({ ...exemplo(), entrada: 500_000_00 }, VIGENCIAS), ErroDeCalculo);
+});
+
+const taxa = (t: number, comEncargos = false) => ({
+  taxa: t,
+  comEncargos,
+  fonte: comEncargos ? 'BC' : '',
+});
+
+test('cada banco tem o seu CDC, e a taxa geral deixa de valer', () => {
+  const e = exemplo();
+  e.bancos = [
+    { id: '60701190', banco: 'Itaú', cdc: taxa(1.8), leasing: null },
+    { id: '60746948', banco: 'Bradesco', cdc: taxa(1.5), leasing: null },
+  ];
+  e.cdc.taxa = 9;
+  const c = comparar(e, VIGENCIAS);
+  assert.deepEqual(
+    c.resultados.map((r) => r.nome),
+    [
+      'CDC Price, Itaú',
+      'CDC Price, Bradesco',
+      'CDC SAC, Itaú',
+      'CDC SAC, Bradesco',
+      'Leasing',
+      'Locação',
+    ],
+  );
+  assert.equal(c.resultados[0].total, 778_384_51); // igual ao CDC de 1,8% sem banco
+  assert.equal(c.melhor, 'CDC_SAC:60746948');
+  assert.equal(c.melhorNome, 'CDC SAC, Bradesco');
+});
+
+test('taxa com encargos não paga IOF nem TAC de novo', () => {
+  const e = exemplo();
+  e.bancos = [{ id: '1', banco: 'Itaú', cdc: taxa(1.8, true), leasing: null }];
+  const r = um(e, 'CDC_PRICE');
+  assert.equal(r.tributo, 0);
+  assert.equal(r.base.valor, e.valor);
+  perto(r.cetMes, 1.8, 0.00001);
+  assert.ok(!r.composicao.some((c) => c.rotulo === 'IOF' || c.rotulo === 'TAC'));
+});
+
+test('leasing por banco só onde há taxa; banco sem taxa vira pendência', () => {
+  const e = exemplo();
+  e.bancos = [
+    { id: '1', banco: 'A', cdc: null, leasing: taxa(1.3) },
+    { id: '2', banco: 'B', cdc: taxa(1.6), leasing: null },
+  ];
+  const c = comparar(e, VIGENCIAS);
+  assert.deepEqual(
+    c.resultados.filter((r) => r.modalidade === 'LEASING').map((r) => r.nome),
+    ['Leasing, A'],
+  );
+  assert.deepEqual(
+    c.pendencias.map((p) => p.nome),
+    ['CDC Price, A', 'CDC SAC, A'],
+  );
+});
+
+test('bancos repetidos, demais ou com taxa absurda são recusados', () => {
+  const b = (id: string, t = 1) => ({ id, banco: id, cdc: taxa(t), leasing: null });
+  for (const bancos of [[b('1'), b('1')], [b('1', 21)], [...'1234567'].map((i) => b(i))]) {
+    assert.throws(() => comparar({ ...exemplo(), bancos }, VIGENCIAS), ErroDeCalculo);
+  }
 });

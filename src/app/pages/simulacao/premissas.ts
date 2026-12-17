@@ -30,21 +30,25 @@ export class Premissas {
     const inclui = (texto: string, valor: string | false | 0 | null) => {
       if (valor) lista.push([texto, valor]);
     };
+    /** Taxa, marcada quando é referência do Banco Central. */
+    const juros = (t: { taxa: number | null; fonte: string } | null) =>
+      t !== null &&
+      t.taxa !== null &&
+      `${percentual(t.taxa, 4)} ao mês${t.fonte ? ' (Banco Central)' : ''}`;
     const tem = (m: keyof typeof NOMES_MODALIDADE) => e.modalidades.includes(m);
     inclui('Entrada', e.entrada && reais(e.entrada));
     inclui('Taxa de desconto', e.desconto !== null && `${percentual(e.desconto, 4)} ao mês`);
     inclui('Revenda no fim', e.revenda && reais(e.revenda));
     if (tem('CDC_PRICE') || tem('CDC_SAC')) {
-      inclui('Juros do CDC', e.cdc.taxa !== null && `${percentual(e.cdc.taxa, 4)} ao mês`);
+      if (!e.bancos.length) inclui('Juros do CDC', juros(e.cdc));
+      for (const b of e.bancos) inclui(`Juros do CDC, ${b.banco}`, juros(b.cdc));
       inclui('TAC', e.cdc.tac && reais(e.cdc.tac));
       inclui('Seguro, registro e outros', e.cdc.outros && reais(e.cdc.outros));
       inclui('IOF, TAC e outros', e.cdc.financiar ? 'Financiados' : 'Pagos na contratação');
     }
     if (tem('LEASING')) {
-      inclui(
-        'Juros do leasing',
-        e.leasing.taxa !== null && `${percentual(e.leasing.taxa, 4)} ao mês`,
-      );
+      if (!e.bancos.some((b) => b.leasing)) inclui('Juros do leasing', juros(e.leasing));
+      for (const b of e.bancos) inclui(`Juros do leasing, ${b.banco}`, juros(b.leasing));
       inclui('VRG', e.leasing.vrg && percentual(e.leasing.vrg));
       inclui('Tarifa do leasing', e.leasing.tarifa && reais(e.leasing.tarifa));
     }

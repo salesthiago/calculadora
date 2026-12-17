@@ -1,93 +1,17 @@
-import { Component, computed, model } from '@angular/core';
+import { Component, computed, input, model } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { PoFieldModule } from '@po-ui/ng-components';
 
-import { NOMES_MODALIDADE, type Entrada, type Modalidade } from '../../../../motor/tipos';
-
-/** O que a tela edita: dinheiro em reais; os campos começam vazios, sem taxa sugerida. */
-export interface Campos {
-  valor?: number;
-  entrada?: number;
-  prazo?: number;
-  data?: string;
-  desconto?: number;
-  revenda?: number;
-  modalidades: Modalidade[];
-  cdcTaxa?: number;
-  tac?: number;
-  outros?: number;
-  financiar: boolean;
-  iofZero: boolean;
-  leasingTaxa?: number;
-  vrg?: number;
-  tarifa?: number;
-  iss?: number;
-  aluguel?: number;
-  reajuste?: number;
-}
-
-const emCentavos = (v?: number) => Math.round((v ?? 0) * 100);
-const emReais = (v: number | null) => (v ? v / 100 : undefined);
-/** O campo do PO UI devolve '' ou null quando é apagado. */
-const ouNulo = (v: unknown) => (typeof v === 'number' ? v : null);
-
-export function paraEntrada(c: Campos): Entrada {
-  const aluguel = ouNulo(c.aluguel);
-  return {
-    valor: emCentavos(c.valor),
-    entrada: emCentavos(c.entrada),
-    prazo: c.prazo ?? 0,
-    data: c.data ?? '',
-    desconto: ouNulo(c.desconto),
-    revenda: emCentavos(c.revenda),
-    modalidades: c.modalidades,
-    cdc: {
-      taxa: ouNulo(c.cdcTaxa),
-      tac: emCentavos(c.tac),
-      outros: emCentavos(c.outros),
-      financiar: c.financiar,
-      iofZero: c.iofZero,
-    },
-    leasing: {
-      taxa: ouNulo(c.leasingTaxa),
-      vrg: ouNulo(c.vrg) ?? 0,
-      tarifa: emCentavos(c.tarifa),
-      iss: ouNulo(c.iss),
-    },
-    locacao: {
-      aluguel: aluguel === null ? null : emCentavos(aluguel),
-      reajuste: ouNulo(c.reajuste) ?? 0,
-    },
-  };
-}
-
-export function paraCampos(e: Entrada): Campos {
-  return {
-    valor: emReais(e.valor),
-    entrada: emReais(e.entrada),
-    prazo: e.prazo,
-    data: e.data,
-    desconto: e.desconto ?? undefined,
-    revenda: emReais(e.revenda),
-    modalidades: e.modalidades,
-    cdcTaxa: e.cdc.taxa ?? undefined,
-    tac: emReais(e.cdc.tac),
-    outros: emReais(e.cdc.outros),
-    financiar: e.cdc.financiar,
-    iofZero: e.cdc.iofZero,
-    leasingTaxa: e.leasing.taxa ?? undefined,
-    vrg: e.leasing.vrg || undefined,
-    tarifa: emReais(e.leasing.tarifa),
-    iss: e.leasing.iss ?? undefined,
-    aluguel: emReais(e.locacao.aluguel),
-    reajuste: e.locacao.reajuste || undefined,
-  };
-}
+import type { TaxasBc } from '../../../../motor/taxas';
+import { NOMES_MODALIDADE, type Modalidade, type TipoBem } from '../../../../motor/tipos';
+import { Bancos } from './bancos';
+import { CampoTaxaComponent } from './campo-taxa';
+import { Campos, preencher } from './campos';
 
 /** Dados do projeto e as condições de cada modalidade escolhida. */
 @Component({
   selector: 'app-formulario',
-  imports: [FormsModule, PoFieldModule],
+  imports: [FormsModule, PoFieldModule, Bancos, CampoTaxaComponent],
   template: `
     <section class="pq-cartao">
       <h2>Projeto</h2>
@@ -99,6 +23,14 @@ export function paraCampos(e: Entrada): Campos {
           p-placeholder="0,00"
           [ngModel]="c().valor"
           (ngModelChange)="mudar({ valor: $event })"
+        />
+        <po-select
+          class="largo"
+          name="bem"
+          p-label="Tipo de bem"
+          [p-options]="bens"
+          [ngModel]="c().bem"
+          (ngModelChange)="mudarBem($event)"
         />
         <po-decimal
           name="entrada"
@@ -144,6 +76,15 @@ export function paraCampos(e: Entrada): Campos {
       </p>
     </section>
 
+    <app-bancos
+      class="bancos"
+      [bancos]="c().bancos"
+      (bancosChange)="mudar({ bancos: $event })"
+      [taxas]="taxas()"
+      [cdc]="temCdc()"
+      [leasing]="tem('LEASING')"
+    />
+
     <section class="pq-cartao">
       <h2 id="modalidades">Modalidades</h2>
       <div class="chips" role="group" aria-labelledby="modalidades">
@@ -156,15 +97,10 @@ export function paraCampos(e: Entrada): Campos {
 
       @if (temCdc()) {
         <h3>CDC</h3>
+        @if (!c().bancos.length) {
+          <app-campo-taxa nome="cdcTaxa" [campo]="c().cdc" (campoChange)="mudar({ cdc: $event })" />
+        }
         <div class="grade">
-          <po-decimal
-            name="cdcTaxa"
-            p-label="Juros (% a.m.)"
-            p-placeholder="0,00"
-            [p-decimals-length]="4"
-            [ngModel]="c().cdcTaxa"
-            (ngModelChange)="mudar({ cdcTaxa: $event })"
-          />
           <po-decimal
             name="tac"
             p-label="TAC (R$)"
@@ -173,9 +109,8 @@ export function paraCampos(e: Entrada): Campos {
             (ngModelChange)="mudar({ tac: $event })"
           />
           <po-decimal
-            class="largo"
             name="outros"
-            p-label="Seguro, registro e outros (R$)"
+            p-label="Seguro e outros (R$)"
             p-placeholder="0,00"
             [ngModel]="c().outros"
             (ngModelChange)="mudar({ outros: $event })"
@@ -203,15 +138,14 @@ export function paraCampos(e: Entrada): Campos {
 
       @if (tem('LEASING')) {
         <h3>Leasing</h3>
-        <div class="grade">
-          <po-decimal
-            name="leasingTaxa"
-            p-label="Juros (% a.m.)"
-            p-placeholder="0,00"
-            [p-decimals-length]="4"
-            [ngModel]="c().leasingTaxa"
-            (ngModelChange)="mudar({ leasingTaxa: $event })"
+        @if (!leasingPorBanco()) {
+          <app-campo-taxa
+            nome="leasingTaxa"
+            [campo]="c().leasing"
+            (campoChange)="mudar({ leasing: $event })"
           />
+        }
+        <div class="grade">
           <po-decimal
             name="vrg"
             p-label="Residual, VRG (%)"
@@ -227,6 +161,7 @@ export function paraCampos(e: Entrada): Campos {
             (ngModelChange)="mudar({ tarifa: $event })"
           />
           <po-decimal
+            class="largo"
             name="iss"
             p-label="ISS (%)"
             p-placeholder="Da tabela"
@@ -283,6 +218,10 @@ export function paraCampos(e: Entrada): Campos {
     .largo {
       grid-column: 1 / -1;
     }
+    .bancos {
+      display: block;
+      margin: 16px 0;
+    }
     .dica {
       margin: 4px 0 0;
       color: var(--pq-grafite);
@@ -331,17 +270,31 @@ export function paraCampos(e: Entrada): Campos {
 })
 export class Formulario {
   readonly c = model.required<Campos>();
+  readonly taxas = input.required<TaxasBc | null>();
+
+  readonly bens = [
+    { value: 'VEICULO', label: 'Veículos' },
+    { value: 'OUTRO', label: 'Máquinas e outros bens' },
+  ];
 
   readonly nomes = NOMES_MODALIDADE;
   readonly todas = Object.keys(NOMES_MODALIDADE) as Modalidade[];
   readonly temCdc = computed(() => this.tem('CDC_PRICE') || this.tem('CDC_SAC'));
+
+  readonly leasingPorBanco = computed(() =>
+    this.c().bancos.some((b) => typeof b.leasing.valor === 'number'),
+  );
 
   tem(m: Modalidade): boolean {
     return this.c().modalidades.includes(m);
   }
 
   mudar(parte: Partial<Campos>): void {
-    this.c.update((c) => ({ ...c, ...parte }));
+    this.c.update((c) => preencher({ ...c, ...parte }, this.taxas()));
+  }
+
+  mudarBem(bem: TipoBem | null): void {
+    if (bem && bem !== this.c().bem) this.mudar({ bem });
   }
 
   alternar(m: Modalidade): void {

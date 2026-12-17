@@ -209,3 +209,9 @@ po-switch {
     animation-duration: 0.01ms !important;
   }
 }
+
+/* Só o conteúdo rola. Com "hidden", foco e âncoras ainda rolavam a estrutura da página,
+   e no celular o título cobria o botão do menu. */
+.po-wrapper {
+  overflow: clip !important;
+}

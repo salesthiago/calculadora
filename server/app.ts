@@ -13,8 +13,11 @@ import {
   type Entrada,
   type Modalidade,
   NOMES_MODALIDADE,
+  type Proposta,
+  type Taxa,
   type Vigencia,
 } from '../motor/tipos.js';
+import { lerTaxas } from './banco-central.js';
 import { sql } from './db.js';
 import { conferirSenha, hashParaLoginInexistente, novoToken, sha256 } from './senha.js';
 
@@ -92,6 +95,10 @@ export async function tratar(request: Request): Promise<Response> {
         return await listarAliquotas(ctx);
       case 'POST aliquotas':
         return await gravarAliquota(ctx);
+
+      case 'GET taxas':
+        await sessao(ctx, 'SIMULAR');
+        return json(200, await lerTaxas());
 
       case 'GET simulacoes':
         return await listarSimulacoes(ctx);
@@ -312,7 +319,7 @@ async function listarSimulacoes(ctx: Contexto): Promise<Response> {
     criado_em: Date;
   }>(
     `SELECT s.id, s.descricao, s.entrada->>'valor' AS valor, s.entrada->>'prazo' AS prazo,
-            s.comparacao->>'melhor' AS melhor, s.login, p.nome, s.criado_em
+            COALESCE(s.comparacao->>'melhorNome', s.comparacao->>'melhor') AS melhor, s.login, p.nome, s.criado_em
        FROM calculadora.simulacao s
        LEFT JOIN public.portal_usuario p ON p.login = s.login
       ORDER BY s.criado_em DESC LIMIT ${MAX_LISTA}`,
@@ -402,6 +409,8 @@ function lerEntrada(bruto: unknown): Entrada {
   const locacao = objeto(e['locacao']);
   const pedidas = Array.isArray(e['modalidades']) ? e['modalidades'] : [];
   return {
+    bem: e['bem'] === 'VEICULO' ? 'VEICULO' : 'OUTRO',
+    bancos: (Array.isArray(e['bancos']) ? e['bancos'] : []).map(lerProposta),
     valor: numero(e['valor']),
     entrada: numero(e['entrada']),
     prazo: numero(e['prazo']),
@@ -411,6 +420,7 @@ function lerEntrada(bruto: unknown): Entrada {
     modalidades: (Object.keys(NOMES_MODALIDADE) as Modalidade[]).filter((m) => pedidas.includes(m)),
     cdc: {
       taxa: numeroOuNulo(cdc['taxa']),
+      fonte: texto(cdc['fonte']).slice(0, 160),
       tac: numero(cdc['tac']),
       outros: numero(cdc['outros']),
       financiar: cdc['financiar'] === true,
@@ -418,6 +428,7 @@ function lerEntrada(bruto: unknown): Entrada {
     },
     leasing: {
       taxa: numeroOuNulo(leasing['taxa']),
+      fonte: texto(leasing['fonte']).slice(0, 160),
       vrg: numero(leasing['vrg']),
       tarifa: numero(leasing['tarifa']),
       iss: numeroOuNulo(leasing['iss']),
@@ -426,6 +437,26 @@ function lerEntrada(bruto: unknown): Entrada {
       aluguel: numeroOuNulo(locacao['aluguel']),
       reajuste: numero(locacao['reajuste']),
     },
+  };
+}
+
+function lerProposta(bruto: unknown): Proposta {
+  const p = objeto(bruto);
+  return {
+    id: texto(p['id']),
+    banco: texto(p['banco']),
+    cdc: lerTaxa(p['cdc']),
+    leasing: lerTaxa(p['leasing']),
+  };
+}
+
+function lerTaxa(bruto: unknown): Taxa | null {
+  if (bruto === null || bruto === undefined) return null;
+  const t = objeto(bruto);
+  return {
+    taxa: numero(t['taxa']),
+    fonte: texto(t['fonte']),
+    comEncargos: t['comEncargos'] === true,
   };
 }
 

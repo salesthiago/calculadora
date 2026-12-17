@@ -21,12 +21,14 @@ import {
 } from '@po-ui/ng-components';
 
 import { ErroDeCalculo, comparar } from '../../../../motor/motor';
+import type { TaxasBc } from '../../../../motor/taxas';
 import type { Comparacao } from '../../../../motor/tipos';
 import { ApiService } from '../../core/api.service';
 import { hoje } from '../../core/data';
 import { Aliquota } from '../../core/models';
 import { Comparativo } from './comparativo';
-import { Campos, Formulario, paraCampos, paraEntrada } from './formulario';
+import { Campos, paraCampos, paraEntrada, preencher, taxaVazia } from './campos';
+import { Formulario } from './formulario';
 
 type Calculo = { comparacao: Comparacao } | { aviso: string };
 
@@ -45,7 +47,10 @@ type Calculo = { comparacao: Comparacao } | { aviso: string };
     <po-page-default p-title="Nova simulação">
       <div class="duas">
         <form (ngSubmit)="irAoResultado()">
-          <app-formulario [(c)]="campos" />
+          @if (avisoTaxas()) {
+            <p class="aviso" role="status">{{ avisoTaxas() }}</p>
+          }
+          <app-formulario [(c)]="campos" [taxas]="taxas()" />
           <div class="ir">
             <po-button p-label="Ver comparativo" p-kind="primary" (p-click)="irAoResultado()" />
           </div>
@@ -94,6 +99,12 @@ type Calculo = { comparacao: Comparacao } | { aviso: string };
       grid-template-columns: minmax(0, 360px) minmax(0, 1fr);
       gap: 16px;
       align-items: start;
+    }
+    .aviso {
+      margin: 0 0 12px;
+      color: var(--pq-grafite);
+      font-size: 0.875rem;
+      line-height: 1.5;
     }
     .ir {
       display: none;
@@ -148,11 +159,17 @@ export class Simulacao implements OnInit {
   private readonly modal = viewChild.required<PoModalComponent>('modal');
 
   readonly campos = signal<Campos>({
+    bem: 'VEICULO',
+    bancos: [],
+    cdc: taxaVazia(),
+    leasing: taxaVazia(),
     data: hoje(),
     modalidades: ['CDC_PRICE', 'CDC_SAC', 'LEASING', 'LOCACAO'],
     financiar: true,
     iofZero: false,
   });
+  readonly taxas = signal<TaxasBc | null>(null);
+  readonly avisoTaxas = signal('Buscando as taxas do Banco Central…');
   private readonly aliquotas = signal<Aliquota[] | null>(null);
 
   private readonly calculo = computed<Calculo>(() => {
@@ -181,8 +198,25 @@ export class Simulacao implements OnInit {
 
   ngOnInit(): void {
     this.api.aliquotas().subscribe((a) => this.aliquotas.set(a));
+    this.api.taxas().subscribe({
+      next: (t) => {
+        this.taxas.set(t);
+        this.campos.update((c) => preencher(c, t));
+        this.avisoTaxas.set(
+          t.incompleto
+            ? 'O Banco Central não respondeu a todas as consultas. Algumas taxas podem ser antigas ou estar em branco.'
+            : '',
+        );
+      },
+      error: () =>
+        this.avisoTaxas.set('Não foi possível buscar as taxas do Banco Central. Digite as taxas.'),
+    });
     const base = this.base();
-    if (base) this.api.simulacao(base).subscribe((s) => this.campos.set(paraCampos(s.entrada)));
+    if (base) {
+      this.api
+        .simulacao(base)
+        .subscribe((s) => this.campos.set(preencher(paraCampos(s.entrada), this.taxas())));
+    }
   }
 
   irAoResultado(): void {

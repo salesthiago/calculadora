@@ -26,7 +26,7 @@ import { ResumoSimulacao } from '../../core/models';
               <p>
                 {{ reais(s.valor) }} em {{ s.prazo }} {{ s.prazo === 1 ? 'mês' : 'meses' }}
                 @if (s.melhor) {
-                  · menor valor presente: <strong>{{ nomes[s.melhor] }}</strong>
+                  · menor valor presente: <strong>{{ nomes[s.melhor] ?? s.melhor }}</strong>
                 }
               </p>
               <p class="autor">{{ s.autor }}, {{ s.criadoEm | date: 'dd/MM/yyyy HH:mm' }}</p>
@@ -86,7 +86,7 @@ export class Simulacoes implements OnInit {
   private readonly dialogo = inject(PoDialogService);
   private readonly notificacao = inject(PoNotificationService);
 
-  readonly nomes = NOMES_MODALIDADE;
+  readonly nomes: Record<string, string> = NOMES_MODALIDADE;
   readonly reais = reais;
   readonly lista = signal<ResumoSimulacao[] | null>(null);
 

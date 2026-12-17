@@ -29,7 +29,34 @@ export interface Vigencia {
   inicio: string;
 }
 
+/** Uma taxa de juros e de onde ela veio. */
+export interface Taxa {
+  /** % ao mês */
+  taxa: number;
+  /** Texto da fonte quando é referência do Banco Central; vazio quando foi informada. */
+  fonte: string;
+  /** A taxa já traz impostos e encargos: o IOF e a TAC não são somados de novo. */
+  comEncargos: boolean;
+}
+
+/** O que cada banco cobra. Sem taxa, a modalidade não é calculada para ele. */
+export interface Proposta {
+  /** Raiz do CNPJ, ou um código próprio quando o banco foi digitado. */
+  id: string;
+  banco: string;
+  cdc: Taxa | null;
+  leasing: Taxa | null;
+}
+
+export const MAXIMO_BANCOS = 6;
+
+export type TipoBem = 'VEICULO' | 'OUTRO';
+
 export interface Entrada {
+  /** Escolhe a média do Banco Central que serve de referência. */
+  bem: TipoBem;
+  /** Com bancos, o CDC é calculado para cada um, e não com a taxa geral. */
+  bancos: Proposta[];
   valor: number;
   entrada: number;
   prazo: number;
@@ -42,6 +69,8 @@ export interface Entrada {
   modalidades: Modalidade[];
   cdc: {
     taxa: number | null;
+    /** Ver Taxa.fonte. */
+    fonte: string;
     tac: number;
     /** Seguro, registro e outros custos pagos na contratação. */
     outros: number;
@@ -52,6 +81,7 @@ export interface Entrada {
   };
   leasing: {
     taxa: number | null;
+    fonte: string;
     /** % do valor do bem, pago com a última parcela. */
     vrg: number;
     tarifa: number;
@@ -82,7 +112,13 @@ export interface Composicao {
 }
 
 export interface Resultado {
+  /** Modalidade, mais o banco quando houver. Único na comparação. */
+  id: string;
+  /** Como aparece na tela: "CDC Price, Itaú". */
+  nome: string;
   modalidade: Modalidade;
+  /** Fonte da taxa quando é referência do Banco Central, e não proposta. */
+  fonte: string;
   /** Como se chegou ao valor financiado (ou à mensalidade). */
   composicao: Composicao[];
   /** O total da composição. */
@@ -106,6 +142,7 @@ export interface Resultado {
 }
 
 export interface Pendencia {
+  nome: string;
   modalidade: Modalidade;
   texto: string;
 }
@@ -113,6 +150,7 @@ export interface Pendencia {
 export interface Comparacao {
   resultados: Resultado[];
   pendencias: Pendencia[];
-  /** Modalidade de menor valor presente, quando há ao menos duas para comparar. */
-  melhor: Modalidade | null;
+  /** id do resultado de menor valor presente, quando há ao menos dois para comparar. */
+  melhor: string | null;
+  melhorNome: string | null;
 }

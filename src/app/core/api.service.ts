@@ -2,7 +2,8 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, map } from 'rxjs';
 
-import type { Entrada, Vigencia } from '../../../motor/tipos';
+import type { TaxasBc } from '../../../motor/taxas';
+import { NOMES_MODALIDADE, type Entrada, type Vigencia } from '../../../motor/tipos';
 import { environment } from '../../environments/environment';
 import { Acesso, Aliquota, Lista, ResumoSimulacao, SimulacaoSalva } from './models';
 
@@ -20,6 +21,10 @@ export class ApiService {
     return this.http.post<Lista<Aliquota>>(`${this.api}/aliquotas`, a).pipe(map((r) => r.items));
   }
 
+  taxas(): Observable<TaxasBc> {
+    return this.http.get<TaxasBc>(`${this.api}/taxas`);
+  }
+
   simulacoes(): Observable<ResumoSimulacao[]> {
     return this.http
       .get<Lista<ResumoSimulacao>>(`${this.api}/simulacoes`)
@@ -27,7 +32,9 @@ export class ApiService {
   }
 
   simulacao(id: string): Observable<SimulacaoSalva> {
-    return this.http.get<SimulacaoSalva>(`${this.api}/simulacao`, { params: { id } });
+    return this.http
+      .get<SimulacaoSalva>(`${this.api}/simulacao`, { params: { id } })
+      .pipe(map(completar));
   }
 
   salvar(descricao: string, entrada: Entrada): Observable<{ id: number }> {
@@ -45,4 +52,32 @@ export class ApiService {
   alterarAcesso(login: string, papel: string): Observable<unknown> {
     return this.http.put(`${this.api}/acessos`, { login, papel });
   }
+}
+
+/** Simulações salvas antes da comparação por banco não têm estes campos. */
+function completar(s: SimulacaoSalva): SimulacaoSalva {
+  const { entrada: e, comparacao: c } = s;
+  return {
+    ...s,
+    entrada: {
+      ...e,
+      bem: e.bem ?? 'OUTRO',
+      bancos: e.bancos ?? [],
+      cdc: { ...e.cdc, fonte: e.cdc.fonte ?? '' },
+      leasing: { ...e.leasing, fonte: e.leasing.fonte ?? '' },
+    },
+    comparacao: {
+      ...c,
+      resultados: c.resultados.map((r) => ({
+        ...r,
+        id: r.id ?? r.modalidade,
+        nome: r.nome ?? NOMES_MODALIDADE[r.modalidade],
+        fonte: r.fonte ?? '',
+      })),
+      pendencias: c.pendencias.map((p) => ({
+        ...p,
+        nome: p.nome ?? NOMES_MODALIDADE[p.modalidade],
+      })),
+    },
+  };
 }

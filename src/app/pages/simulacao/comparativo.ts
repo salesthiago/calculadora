@@ -1,6 +1,6 @@
 import { Component, computed, input, linkedSignal } from '@angular/core';
 
-import { NOMES_MODALIDADE, type Comparacao, type Modalidade } from '../../../../motor/tipos';
+import type { Comparacao, Modalidade } from '../../../../motor/tipos';
 import { decimal, percentual, reais } from '../../core/dinheiro';
 import { Parcelas } from './parcelas';
 
@@ -23,11 +23,14 @@ import { Parcelas } from './parcelas';
           </tr>
         </thead>
         <tbody>
-          @for (r of comparacao().resultados; track r.modalidade) {
-            <tr [class.melhor]="r.modalidade === comparacao().melhor">
+          @for (r of comparacao().resultados; track r.id) {
+            <tr [class.melhor]="r.id === comparacao().melhor">
               <th scope="row">
-                {{ nomes[r.modalidade] }}
-                @if (r.modalidade === comparacao().melhor) {
+                {{ r.nome }}
+                @if (r.fonte) {
+                  <small>Taxa do Banco Central</small>
+                }
+                @if (r.id === comparacao().melhor) {
                   <span class="selo">Menor valor presente</span>
                 }
               </th>
@@ -44,8 +47,8 @@ import { Parcelas } from './parcelas';
           }
         </tbody>
       </table>
-      @for (p of comparacao().pendencias; track p.modalidade) {
-        <p class="pendencia">{{ nomes[p.modalidade] }}: {{ p.texto }}.</p>
+      @for (p of comparacao().pendencias; track p.nome) {
+        <p class="pendencia">{{ p.nome }}: {{ p.texto }}.</p>
       }
       @if (comparacao().melhor) {
         <p class="nota">
@@ -60,17 +63,13 @@ import { Parcelas } from './parcelas';
     @if (atual(); as r) {
       <section class="pq-cartao pq-cartao--quebra">
         <div class="abas nao-imprime" role="group" aria-label="Detalhe da modalidade">
-          @for (x of comparacao().resultados; track x.modalidade) {
-            <button
-              type="button"
-              [attr.aria-pressed]="x.modalidade === r.modalidade"
-              (click)="escolhida.set(x.modalidade)"
-            >
-              {{ nomes[x.modalidade] }}
+          @for (x of comparacao().resultados; track x.id) {
+            <button type="button" [attr.aria-pressed]="x.id === r.id" (click)="escolhida.set(x.id)">
+              {{ x.nome }}
             </button>
           }
         </div>
-        <h2>Como se chega ao valor: {{ nomes[r.modalidade] }}</h2>
+        <h2>Como se chega ao valor: {{ r.nome }}</h2>
         <dl class="conta">
           @for (c of r.composicao; track c.rotulo) {
             <div>
@@ -149,6 +148,11 @@ import { Parcelas } from './parcelas';
       color: var(--pq-grafite);
       font-size: 0.8125rem;
       font-weight: 600;
+    }
+    small {
+      display: block;
+      color: var(--pq-grafite);
+      font-weight: 400;
     }
     .forte {
       font-weight: 700;
@@ -262,31 +266,34 @@ import { Parcelas } from './parcelas';
 export class Comparativo {
   readonly comparacao = input.required<Comparacao>();
 
-  readonly nomes = NOMES_MODALIDADE;
   readonly reais = reais;
   readonly decimal = decimal;
   readonly percentual = percentual;
 
   /** Começa na melhor opção; a escolha da pessoa fica enquanto a modalidade existir. */
-  readonly escolhida = linkedSignal<Comparacao, Modalidade | undefined>({
+  readonly escolhida = linkedSignal<Comparacao, string | undefined>({
     source: this.comparacao,
     computation: (c, anterior) =>
-      c.resultados.some((r) => r.modalidade === anterior?.value)
+      c.resultados.some((r) => r.id === anterior?.value)
         ? anterior?.value
-        : (c.melhor ?? c.resultados[0]?.modalidade),
+        : (c.melhor ?? c.resultados[0]?.id),
   });
 
   /** A comparação fica incompleta enquanto estes tributos não entrarem no motor. */
   readonly ressalva = computed(() => {
     const tem = (m: Modalidade) => this.comparacao().resultados.some((r) => r.modalidade === m);
     const partes = [
+      this.comparacao().resultados.some((r) => r.fonte)
+        ? 'há taxas médias do Banco Central no lugar de propostas'
+        : '',
       tem('LEASING') ? 'o leasing ainda está sem CBS e IBS' : '',
       tem('LOCACAO') ? 'a locação está sem o desconto do crédito de CBS e IBS' : '',
     ].filter(Boolean);
-    return partes.length ? `Antes de decidir: ${partes.join(', e ')}.` : '';
+    const lista = new Intl.ListFormat('pt-BR', { type: 'conjunction' }).format(partes);
+    return partes.length ? `Antes de decidir: ${lista}.` : '';
   });
 
   readonly atual = computed(() =>
-    this.comparacao().resultados.find((r) => r.modalidade === this.escolhida()),
+    this.comparacao().resultados.find((r) => r.id === this.escolhida()),
   );
 }

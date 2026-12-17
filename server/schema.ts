@@ -58,6 +58,14 @@ CREATE TABLE IF NOT EXISTS calculadora.simulacao (
 );
 CREATE INDEX IF NOT EXISTS simulacao_data ON calculadora.simulacao (criado_em DESC);
 
+-- Cópia das taxas do Banco Central, para não depender da API a cada simulação.
+CREATE TABLE IF NOT EXISTS calculadora.taxa_bc (
+  chave          VARCHAR(30)  PRIMARY KEY,
+  dados          JSONB        NOT NULL,
+  atualizado_em  TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+  tentado_em     TIMESTAMPTZ  NOT NULL DEFAULT NOW()
+);
+
 CREATE TABLE IF NOT EXISTS calculadora.auditoria (
   id       BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   data     TIMESTAMPTZ  NOT NULL DEFAULT NOW(),

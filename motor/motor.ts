@@ -2,15 +2,19 @@
  * Motor de cálculo: funções puras, sem Angular e sem banco. O mesmo código roda na
  * tela (resposta imediata) e no backend, que recalcula antes de salvar.
  */
-import type {
-  CodigoAliquota,
-  Comparacao,
-  Entrada,
-  Modalidade,
-  Parcela,
-  Pendencia,
-  Resultado,
-  Vigencia,
+import {
+  MAXIMO_BANCOS,
+  NOMES_MODALIDADE,
+  type CodigoAliquota,
+  type Comparacao,
+  type Entrada,
+  type Modalidade,
+  type Parcela,
+  type Pendencia,
+  type Proposta,
+  type Resultado,
+  type Taxa,
+  type Vigencia,
 } from './tipos.js';
 
 /** Decreto 6.306/2007, art. 7º, § 1º: o IOF diário não passa de 365 dias. */
@@ -91,6 +95,9 @@ function parcelaFixa(principal: number, taxa: number, prazo: number, residual = 
 // CDC
 // ---------------------------------------------------------------------------
 
+/** Resultado ainda sem banco: quem compara completa a identificação. */
+type Calculado = Omit<Resultado, 'id' | 'nome' | 'fonte'>;
+
 type Sistema = 'CDC_PRICE' | 'CDC_SAC';
 
 function cronograma(
@@ -134,9 +141,12 @@ function iof(parcelas: Parcela[], data: string, diaria: number, adicional: numbe
   return centavos(total);
 }
 
-function calcularCdc(sistema: Sistema, e: Entrada, vigencias: Vigencia[]): Resultado {
-  const { tac, outros, financiar, iofZero } = e.cdc;
-  const taxa = (e.cdc.taxa ?? 0) / 100;
+function calcularCdc(sistema: Sistema, e: Entrada, t: Taxa, vigencias: Vigencia[]): Calculado {
+  const { outros, financiar } = e.cdc;
+  // encargos que já estão na taxa não entram de novo
+  const tac = t.comEncargos ? 0 : e.cdc.tac;
+  const iofZero = t.comEncargos || e.cdc.iofZero;
+  const taxa = t.taxa / 100;
   const liberado = e.valor - e.entrada;
   const diaria = iofZero ? 0 : aliquotaEm(vigencias, 'IOF_DIARIO', e.data);
   const adicional = iofZero ? 0 : aliquotaEm(vigencias, 'IOF_ADICIONAL', e.data);
@@ -165,13 +175,15 @@ function calcularCdc(sistema: Sistema, e: Entrada, vigencias: Vigencia[]): Resul
   if (financiar) {
     if (tac) composicao.push({ rotulo: 'TAC', valor: tac });
     if (outros) composicao.push({ rotulo: 'Seguro, registro e outros', valor: outros });
-    composicao.push({ rotulo: 'IOF', valor: imposto });
+    if (!t.comEncargos) composicao.push({ rotulo: 'IOF', valor: imposto });
   }
 
   const notas = [
-    iofZero
-      ? 'IOF com alíquota zero, conforme informado.'
-      : `IOF em vigor na data do contrato: ${pct(diaria)} ao dia, até 365 dias, mais ${pct(adicional)}.`,
+    t.comEncargos
+      ? 'A taxa do Banco Central já inclui impostos e encargos. O IOF e a TAC não foram somados de novo.'
+      : iofZero
+        ? 'IOF com alíquota zero, conforme informado.'
+        : `IOF em vigor na data do contrato: ${pct(diaria)} ao dia, até 365 dias, mais ${pct(adicional)}.`,
   ];
   if (!financiar && custos) notas.push('IOF, TAC e outros custos pagos na contratação.');
 
@@ -194,9 +206,9 @@ function calcularCdc(sistema: Sistema, e: Entrada, vigencias: Vigencia[]): Resul
 // Leasing financeiro
 // ---------------------------------------------------------------------------
 
-function calcularLeasing(e: Entrada, vigencias: Vigencia[]): Resultado {
+function calcularLeasing(e: Entrada, t: Taxa, vigencias: Vigencia[]): Calculado {
   const { tarifa } = e.leasing;
-  const taxa = (e.leasing.taxa ?? 0) / 100;
+  const taxa = t.taxa / 100;
   const iss = e.leasing.iss ?? aliquotaEm(vigencias, 'ISS_LEASING', e.data);
   const arrendado = e.valor - e.entrada;
   const vrg = centavos((e.valor * e.leasing.vrg) / 100);
@@ -255,7 +267,7 @@ function calcularLeasing(e: Entrada, vigencias: Vigencia[]): Resultado {
 // Locação
 // ---------------------------------------------------------------------------
 
-function calcularLocacao(e: Entrada, vigencias: Vigencia[]): Resultado {
+function calcularLocacao(e: Entrada, vigencias: Vigencia[]): Calculado {
   const aluguel = e.locacao.aluguel ?? 0;
   const reajuste = e.locacao.reajuste / 100;
 
@@ -358,10 +370,69 @@ export function validar(e: Entrada): string {
   if (!Number.isFinite(e.locacao.reajuste) || Math.abs(e.locacao.reajuste) > 100) {
     return 'Reajuste inválido';
   }
+  if (e.bancos.length > MAXIMO_BANCOS) return `Escolha até ${MAXIMO_BANCOS} bancos`;
+  if (new Set(e.bancos.map((b) => b.id)).size !== e.bancos.length) return 'Banco repetido';
+  for (const b of e.bancos) {
+    if (!b.id || b.id.length > 40 || !b.banco || b.banco.length > 60) return 'Banco inválido';
+    for (const t of [b.cdc, b.leasing]) {
+      if (t && (!taxa(t.taxa, 20) || t.fonte.length > 160)) {
+        return `A taxa de ${b.banco} deve ficar entre 0% e 20% ao mês`;
+      }
+    }
+  }
   return '';
 }
 
-const ORDEM: Modalidade[] = ['CDC_PRICE', 'CDC_SAC', 'LEASING', 'LOCACAO'];
+interface Calculo {
+  modalidade: Modalidade;
+  banco: Proposta | null;
+  taxa: Taxa | null;
+  falta: string;
+}
+
+/** Tudo o que deve ser calculado: cada modalidade, uma vez por banco quando houver. */
+function calculos(e: Entrada): Calculo[] {
+  const lista: Calculo[] = [];
+  const geral = (g: { taxa: number | null; fonte: string }): Taxa | null =>
+    g.taxa === null ? null : { taxa: g.taxa, fonte: g.fonte, comEncargos: false };
+
+  for (const modalidade of ['CDC_PRICE', 'CDC_SAC'] as const) {
+    if (!e.modalidades.includes(modalidade)) continue;
+    if (e.bancos.length) {
+      for (const banco of e.bancos) {
+        lista.push({ modalidade, banco, taxa: banco.cdc, falta: 'Informe a taxa do CDC' });
+      }
+    } else {
+      lista.push({
+        modalidade,
+        banco: null,
+        taxa: geral(e.cdc),
+        falta: 'Informe a taxa do CDC',
+      });
+    }
+  }
+  if (e.modalidades.includes('LEASING')) {
+    // poucos bancos têm leasing: sem nenhuma taxa por banco, vale a taxa geral
+    const comLeasing = e.bancos.filter((b) => b.leasing);
+    for (const banco of comLeasing.length ? comLeasing : [null]) {
+      lista.push({
+        modalidade: 'LEASING',
+        banco,
+        taxa: banco ? banco.leasing : geral(e.leasing),
+        falta: 'Informe a taxa do leasing',
+      });
+    }
+  }
+  if (e.modalidades.includes('LOCACAO')) {
+    lista.push({
+      modalidade: 'LOCACAO',
+      banco: null,
+      taxa: e.locacao.aluguel ? { taxa: 0, fonte: '', comEncargos: false } : null,
+      falta: 'Informe o aluguel mensal',
+    });
+  }
+  return lista;
+}
 
 export function comparar(e: Entrada, vigencias: Vigencia[]): Comparacao {
   const problema = validar(e);
@@ -369,38 +440,40 @@ export function comparar(e: Entrada, vigencias: Vigencia[]): Comparacao {
 
   const resultados: Resultado[] = [];
   const pendencias: Pendencia[] = [];
-  for (const m of ORDEM.filter((x) => e.modalidades.includes(x))) {
-    const falta =
-      m === 'LEASING'
-        ? e.leasing.taxa === null && 'Informe a taxa do leasing'
-        : m === 'LOCACAO'
-          ? !e.locacao.aluguel && 'Informe o aluguel mensal'
-          : e.cdc.taxa === null && 'Informe a taxa do CDC';
-    if (falta) {
-      pendencias.push({ modalidade: m, texto: falta });
+  for (const { modalidade, banco, taxa, falta } of calculos(e)) {
+    const nome = NOMES_MODALIDADE[modalidade] + (banco ? `, ${banco.banco}` : '');
+    if (!taxa) {
+      pendencias.push({ nome, modalidade, texto: falta });
       continue;
     }
     try {
-      resultados.push(
-        m === 'LEASING'
-          ? calcularLeasing(e, vigencias)
-          : m === 'LOCACAO'
+      const r =
+        modalidade === 'LEASING'
+          ? calcularLeasing(e, taxa, vigencias)
+          : modalidade === 'LOCACAO'
             ? calcularLocacao(e, vigencias)
-            : calcularCdc(m, e, vigencias),
-      );
+            : calcularCdc(modalidade, e, taxa, vigencias);
+      if (taxa.fonte) r.notas.unshift(`Taxa de ${pct(taxa.taxa)} ao mês. ${taxa.fonte}.`);
+      const id = modalidade + (banco ? `:${banco.id}` : '');
+      resultados.push({ id, nome, fonte: taxa.fonte, ...r });
     } catch (erro) {
       if (!(erro instanceof ErroDeCalculo)) throw erro;
-      pendencias.push({ modalidade: m, texto: erro.message });
+      pendencias.push({ nome, modalidade, texto: erro.message });
     }
   }
 
-  let melhor: Modalidade | null = null;
+  let melhor: Resultado | null = null;
   if (e.desconto !== null && resultados.length > 1) {
     melhor = resultados.reduce((a, b) =>
       (b.valorPresente ?? Infinity) < (a.valorPresente ?? Infinity) ? b : a,
-    ).modalidade;
+    );
   }
-  return { resultados, pendencias, melhor };
+  return {
+    resultados,
+    pendencias,
+    melhor: melhor?.id ?? null,
+    melhorNome: melhor?.nome ?? null,
+  };
 }
 
 function pct(v: number): string {
