@@ -110,7 +110,7 @@ import { Campos, preencher } from './campos';
           />
           <po-decimal
             name="outros"
-            p-label="Seguro e outros (R$)"
+            p-label="Seguro etc. (R$)"
             p-placeholder="0,00"
             [ngModel]="c().outros"
             (ngModelChange)="mudar({ outros: $event })"
