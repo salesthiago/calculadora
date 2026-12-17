@@ -1,0 +1,211 @@
+/* Tema da PO UI com a marca Quebec: troca as variáveis da biblioteca, sem mexer nela. */
+:root {
+  --color-brand-01-lightest: var(--pq-limao-sutil);
+  --color-brand-01-lighter: var(--pq-limao-claro);
+  --color-brand-01-light: var(--pq-limao);
+  --color-brand-01-base: var(--pq-musgo);
+  --color-brand-01-dark: var(--pq-folha);
+  --color-brand-01-darker: var(--pq-musgo-escuro);
+  --color-brand-01-darkest: var(--pq-musgo-escuro);
+  --color-brand-02-base: var(--pq-musgo);
+  --color-primary-dark-20: var(--pq-folha);
+  --color-primary-dark-40: var(--pq-musgo-escuro);
+
+  --color-neutral-light-05: #fafbf8;
+  --color-neutral-light-10: #eef1e9;
+  --color-neutral-light-20: var(--pq-linha);
+  --color-neutral-dark-70: var(--pq-grafite);
+  --color-neutral-dark-80: #3c4438;
+  --color-neutral-dark-90: #252b22;
+  --color-neutral-dark-95: #1b2018;
+
+  --font-family-theme: var(--pq-fonte);
+  --font-family-theme-bold: var(--pq-fonte);
+  --font-family-theme-extra-light: var(--pq-fonte);
+  --font-family-heading: var(--pq-fonte);
+  --font-size-default: 0.9375rem;
+
+  --color-page-background-color-page: var(--pq-fundo);
+  --menu-width: 256px;
+}
+
+body {
+  background: var(--pq-fundo);
+}
+
+/* Ações */
+po-button {
+  --border-radius: 999px;
+  --border-width: 1.5px;
+  --padding: 0 1.25rem;
+  --font-weight: 600;
+  --color-disabled: var(--pq-linha);
+  --text-color-disabled: var(--pq-grafite);
+}
+
+/* Campos */
+.po-input,
+.po-select,
+.po-multiselect-input {
+  border-radius: var(--pq-raio-campo) !important;
+}
+
+/* Respiro entre o texto de ajuda e o rótulo do campo seguinte */
+po-input[p-help],
+po-password[p-help] {
+  display: block;
+  margin-bottom: 12px;
+}
+
+/* Menu lateral */
+po-menu {
+  --menu-size: 256px;
+  --background-color: var(--pq-superficie);
+  --border-radius: 0;
+  --border-color-menu: var(--pq-linha);
+}
+
+.po-menu-header-container-logo {
+  padding: 20px 20px 16px;
+}
+
+.po-menu-logo {
+  width: 150px !important;
+  height: 50px !important;
+}
+
+.po-menu-short-logo {
+  width: 40px !important;
+  height: 40px !important;
+}
+
+po-menu-item {
+  --background-color-hover: var(--pq-limao-sutil);
+  --background-color-actived: var(--pq-limao-claro);
+  --color-actived: var(--pq-musgo-escuro);
+}
+
+/* Barra superior */
+.po-toolbar {
+  border-bottom: 1px solid var(--pq-linha);
+}
+
+.po-toolbar-title {
+  font-weight: 600;
+  text-transform: none;
+}
+
+/* Páginas */
+.po-page-header {
+  padding: 28px 24px 12px;
+}
+
+.po-page-header-title {
+  font-size: 1.625rem;
+  color: var(--pq-musgo) !important;
+  letter-spacing: -0.01em;
+}
+
+.po-page-content {
+  padding: 8px 24px 32px;
+}
+
+/* Tabela: cabeçalho discreto, linhas com respiro */
+po-table {
+  --background-color-headline: var(--pq-superficie);
+  --color-line: var(--pq-linha);
+  --font-weight-headline: 600;
+}
+
+.po-table thead tr th {
+  color: var(--pq-grafite) !important;
+  font-size: 0.8125rem !important;
+  border-bottom: 1px solid var(--pq-linha);
+}
+
+/* Janelas e avisos */
+po-modal {
+  --border-radius: var(--pq-raio);
+  --border-width: 0;
+  --color-overlay: var(--pq-musgo-escuro);
+  --opacity-overlay: 0.55;
+}
+
+/* A faixa verde da PO UI no switch ligado fica no limão da marca */
+po-switch {
+  --track-checked: var(--pq-limao);
+}
+
+.po-modal-title {
+  color: var(--pq-musgo) !important;
+  font-weight: 600;
+}
+
+/* Cartão: superfície branca que agrupa filtros, tabelas e formulários */
+.pq-cartao {
+  background: var(--pq-superficie);
+  border: 1px solid var(--pq-linha);
+  border-radius: var(--pq-raio);
+  box-shadow: var(--pq-sombra);
+  padding: 20px;
+
+  & + & {
+    margin-top: 16px;
+  }
+}
+
+/* Rótulo em cima, valor embaixo */
+.pq-ficha {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 16px 24px;
+  margin: 0;
+
+  dt {
+    color: var(--pq-grafite);
+    font-size: 0.8125rem;
+  }
+
+  dd {
+    margin: 2px 0 0;
+    color: var(--pq-musgo-escuro);
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+}
+
+.pq-erro {
+  color: var(--color-feedback-negative-base);
+  margin: 4px 0 12px;
+}
+
+/* Botão alinhado com campos que têm rótulo em cima */
+.pq-botao-campo {
+  padding-top: 30px;
+}
+
+@media (max-width: 480px) {
+  .pq-botao-campo {
+    padding-top: 0;
+    padding-bottom: 8px;
+  }
+
+  .po-page-header {
+    padding: 20px 16px 8px;
+  }
+
+  .po-page-content {
+    padding: 8px 16px 24px;
+  }
+
+  .pq-cartao {
+    padding: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

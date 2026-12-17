@@ -1,0 +1,26 @@
+/*
+ * Design tokens do Portal Quebec (cópia de quebec-dp/src/styles), tirados do logo e do site quebecambiental.com.br.
+ * Use estas variáveis nas telas; não escreva cores soltas nos componentes.
+ *
+ * O limão é cor de DESTAQUE (fundos, seleção). Nunca use em texto sobre branco:
+ * o contraste é baixo. Texto e ações usam o musgo.
+ */
+:root {
+  --pq-limao: #b7d768;
+  --pq-limao-claro: #e6f2c8;
+  --pq-limao-sutil: #f3f8e6;
+  --pq-musgo: #37472f;
+  --pq-musgo-escuro: #26331f;
+  --pq-folha: #4f6b2a;
+  --pq-grafite: #5d635a;
+
+  --pq-fundo: #f5f7f1;
+  --pq-superficie: #fff;
+  --pq-linha: #dfe4d7;
+
+  --pq-raio: 12px;
+  --pq-raio-campo: 8px;
+  --pq-sombra: 0 1px 2px rgb(38 51 31 / 6%), 0 6px 20px rgb(38 51 31 / 5%);
+
+  --pq-fonte: 'Montserrat Variable', 'Montserrat', system-ui, sans-serif;
+}

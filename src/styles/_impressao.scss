@@ -1,0 +1,40 @@
+/* Ver src/app/core/imprimir.ts */
+#pq-impressao {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: A4;
+    margin: 12mm;
+  }
+
+  body:has(> #pq-impressao) {
+    height: auto;
+    overflow: visible;
+    background: #fff;
+
+    > *:not(#pq-impressao) {
+      display: none !important;
+    }
+
+    > #pq-impressao {
+      display: block;
+    }
+  }
+
+  #pq-impressao {
+    .nao-imprime {
+      display: none !important;
+    }
+
+    .pq-cartao {
+      box-shadow: none;
+      break-inside: avoid;
+    }
+
+    .pq-cartao--quebra {
+      break-inside: auto;
+    }
+  }
+}

@@ -1,0 +1,10 @@
+/* Base: po-theme-default (angular.json). A marca Quebec entra por cima. */
+@use 'styles/tokens';
+@use 'styles/po-ui';
+@use 'styles/impressao';
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
