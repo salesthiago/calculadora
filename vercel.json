@@ -4,6 +4,7 @@
   "installCommand": "npm ci",
   "buildCommand": "npm test && npm run build",
   "outputDirectory": "dist/calculadora-quebec/browser",
+  "regions": ["gru1"],
   "functions": {
     "api/calculadora.ts": { "maxDuration": 30 }
   },
